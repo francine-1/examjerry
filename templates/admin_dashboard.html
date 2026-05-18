@@ -1,0 +1,579 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - Philippine Banknote Recognition System{% endblock %}
+
+{% block extra_css %}
+<style>
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 10px;
+    padding: 1.5rem;
+    text-align: center;
+}
+
+.stat-card .stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--primary, #0066cc);
+}
+
+.stat-card .stat-label {
+    font-size: 0.9rem;
+    color: var(--text-muted, #6c757d);
+    margin-top: 0.25rem;
+}
+
+.tab-nav {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.tab-nav .tab-btn {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    background: var(--card-bg, #fff);
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.tab-nav .tab-btn.active {
+    background: var(--primary, #0066cc);
+    color: #fff;
+    border-color: var(--primary, #0066cc);
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.data-table th, .data-table td {
+    padding: 0.75rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    text-align: left;
+}
+
+.data-table th {
+    background: var(--card-bg, #f8f9fa);
+    font-weight: 600;
+}
+
+.badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.badge-user { background: #d4edda; color: #155724; }
+.badge-admin { background: #cce5ff; color: #004085; }
+.badge-superadmin { background: #f8d7da; color: #721c24; }
+.badge-verified { background: #d4edda; color: #155724; }
+.badge-unverified { background: #fff3cd; color: #856404; }
+
+.chart-container {
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+}
+
+.modal-overlay.show {
+    display: flex;
+}
+
+.modal-content {
+    background: var(--card-bg, #fff);
+    border-radius: 10px;
+    padding: 2rem;
+    width: 90%;
+    max-width: 500px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.modal-content h3 {
+    margin-bottom: 1rem;
+}
+
+.modal-content .form-group {
+    margin-bottom: 1rem;
+}
+
+.modal-content .form-group label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+}
+
+.modal-content .form-group input {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 5px;
+    font-size: 0.9rem;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container" role="main" aria-label="Admin Dashboard">
+    <div class="dashboard-header">
+        <h2>Admin Dashboard</h2>
+        <p>Welcome, {{ current_user.username }} ({{ current_user.role }})</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid" id="statsGrid" role="region" aria-label="Dashboard statistics">
+        <div class="stat-card">
+            <div class="stat-value" id="statUsers">—</div>
+            <div class="stat-label">Total Users</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="statScans">—</div>
+            <div class="stat-label">Total Scans</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="statToday">—</div>
+            <div class="stat-label">Today's Scans</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="statMost">—</div>
+            <div class="stat-label">Most Scanned</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="statAdmins">—</div>
+            <div class="stat-label">Total Admins</div>
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="chart-container" role="region" aria-label="Denomination chart">
+        <h3>Denomination Distribution</h3>
+        <canvas id="denomChart" height="200"></canvas>
+    </div>
+
+    <div class="chart-container" role="region" aria-label="Scans timeline chart">
+        <h3>Scans Over Time (30 Days)</h3>
+        <canvas id="timeChart" height="200"></canvas>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tab-nav" role="tablist">
+        <button class="tab-btn active" data-tab="users" role="tab" aria-selected="true">Users</button>
+        {% if current_user.role == 'superadmin' %}
+        <button class="tab-btn" data-tab="admins" role="tab" aria-selected="false">Admins</button>
+        {% endif %}
+        <button class="tab-btn" data-tab="scan-logs" role="tab" aria-selected="false">Scan Logs</button>
+        <button class="tab-btn" data-tab="audit-logs" role="tab" aria-selected="false">Audit Logs</button>
+    </div>
+
+    <!-- Users Tab -->
+    <div class="tab-content" id="tab-users" role="tabpanel" aria-label="Users table">
+        <table class="data-table" aria-label="Users list">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>First Name</th>
+                    <th>Last Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Last Login</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+        </table>
+    </div>
+
+    {% if current_user.role == 'superadmin' %}
+    <!-- Admins Tab -->
+    <div class="tab-content" id="tab-admins" style="display:none;" role="tabpanel" aria-label="Admins table">
+        <div style="margin-bottom:1rem;">
+            <button class="btn btn-primary" id="addAdminBtn">+ Add Admin</button>
+        </div>
+        <table class="data-table" aria-label="Admins list">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>First Name</th>
+                    <th>Last Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="adminsTableBody"></tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    <!-- Scan Logs Tab -->
+    <div class="tab-content" id="tab-scan-logs" style="display:none;" role="tabpanel" aria-label="Scan logs table">
+        <table class="data-table" aria-label="Scan logs list">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>User</th>
+                    <th>Denomination</th>
+                    <th>Confidence</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody id="scanLogsTableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Audit Logs Tab -->
+    <div class="tab-content" id="tab-audit-logs" style="display:none;" role="tabpanel" aria-label="Audit logs table">
+        <table class="data-table" aria-label="Audit logs list">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>User</th>
+                    <th>Event</th>
+                    <th>Detail</th>
+                    <th>IP Address</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody id="auditLogsTableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+{% if current_user.role == 'superadmin' %}
+<!-- Add Admin Modal -->
+<div class="modal-overlay" id="addAdminModal" role="dialog" aria-label="Add admin form">
+    <div class="modal-content">
+        <h3>Add New Admin</h3>
+        <form id="addAdminForm">
+            <div class="form-group">
+                <label for="adminUsername">Username</label>
+                <input type="text" id="adminUsername" required minlength="3" maxlength="80">
+            </div>
+            <div class="form-group">
+                <label for="adminFirstName">First Name</label>
+                <input type="text" id="adminFirstName" required>
+            </div>
+            <div class="form-group">
+                <label for="adminLastName">Last Name</label>
+                <input type="text" id="adminLastName" required>
+            </div>
+            <div class="form-group">
+                <label for="adminEmail">Email</label>
+                <input type="email" id="adminEmail" required>
+            </div>
+            <div class="form-group">
+                <label for="adminPassword">Password</label>
+                <input type="password" id="adminPassword" required minlength="8">
+            </div>
+            <div class="modal-actions">
+                <button type="submit" class="btn btn-primary">Create Admin</button>
+                <button type="button" class="btn btn-outline" id="cancelAdminBtn">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+const isSuperadmin = '{{ current_user.role }}' === 'superadmin';
+
+// Voice synthesis
+const synth = window.speechSynthesis;
+function speakText(text) {
+    if (synth.speaking) synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9;
+    synth.speak(u);
+}
+
+window.addEventListener('load', () => {
+    loadStats();
+    loadCharts();
+    loadUsers();
+    setTimeout(() => {
+        speakText('Admin dashboard loaded. You can view users, scan logs, and audit logs using the tabs.');
+    }, 500);
+});
+
+// Tab navigation
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        const tab = btn.dataset.tab;
+        document.getElementById('tab-' + tab).style.display = 'block';
+
+        if (tab === 'users') loadUsers();
+        else if (tab === 'admins') loadAdmins();
+        else if (tab === 'scan-logs') loadScanLogs();
+        else if (tab === 'audit-logs') loadAuditLogs();
+    });
+});
+
+async function loadStats() {
+    try {
+        const res = await fetch('{{ url_for("admin_stats") }}');
+        const data = await res.json();
+        document.getElementById('statUsers').textContent = data.total_users;
+        document.getElementById('statScans').textContent = data.total_scans;
+        document.getElementById('statToday').textContent = data.today_scans;
+        document.getElementById('statMost').textContent = data.most_scanned;
+        document.getElementById('statAdmins').textContent = data.total_admins;
+    } catch (e) { console.error('Error loading stats:', e); }
+}
+
+let denomChart = null, timeChart = null;
+
+async function loadCharts() {
+    try {
+        const res = await fetch('{{ url_for("admin_charts") }}');
+        const data = await res.json();
+
+        const denomCtx = document.getElementById('denomChart').getContext('2d');
+        if (denomChart) denomChart.destroy();
+        denomChart = new Chart(denomCtx, {
+            type: 'doughnut',
+            data: {
+                labels: data.denomination_labels,
+                datasets: [{
+                    data: data.denomination_counts,
+                    backgroundColor: ['#FF6384','#36A2EB','#FFCE56','#4BC0C0','#9966FF','#FF9F40']
+                }]
+            }
+        });
+
+        const timeCtx = document.getElementById('timeChart').getContext('2d');
+        if (timeChart) timeChart.destroy();
+        timeChart = new Chart(timeCtx, {
+            type: 'line',
+            data: {
+                labels: data.time_labels,
+                datasets: [{
+                    label: 'Scans per Day',
+                    data: data.time_counts,
+                    borderColor: '#0066cc',
+                    backgroundColor: 'rgba(0,102,204,0.1)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    } catch (e) { console.error('Error loading charts:', e); }
+}
+
+function formatDate(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleString();
+}
+
+async function loadUsers() {
+    try {
+        const res = await fetch('{{ url_for("admin_users") }}?role=user');
+        const users = await res.json();
+        const tbody = document.getElementById('usersTableBody');
+        tbody.innerHTML = '';
+        users.forEach(u => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${u.id}</td>
+                    <td>${u.username}</td>
+                    <td>${u.first_name}</td>
+                    <td>${u.last_name}</td>
+                    <td>${u.email}</td>
+                    <td><span class="badge badge-${u.role}">${u.role}</span></td>
+                    <td><span class="badge ${u.is_verified ? 'badge-verified' : 'badge-unverified'}">${u.is_verified ? 'Verified' : 'Unverified'}</span></td>
+                    <td>${formatDate(u.created_at)}</td>
+                    <td>${formatDate(u.last_login)}</td>
+                    <td><button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id},'${u.username}')">Delete</button></td>
+                </tr>`;
+        });
+        if (users.length === 0) tbody.innerHTML = '<tr><td colspan="10">No users found</td></tr>';
+    } catch (e) { console.error('Error loading users:', e); }
+}
+
+async function loadAdmins() {
+    try {
+        const res = await fetch('{{ url_for("admin_users") }}?role=admin');
+        const admins = await res.json();
+        const res2 = await fetch('{{ url_for("admin_users") }}?role=superadmin');
+        const superadmins = await res2.json();
+        const all = [...admins, ...superadmins];
+        const tbody = document.getElementById('adminsTableBody');
+        tbody.innerHTML = '';
+        all.forEach(u => {
+            const canDelete = u.role !== 'superadmin';
+            tbody.innerHTML += `
+                <tr>
+                    <td>${u.id}</td>
+                    <td>${u.username}</td>
+                    <td>${u.first_name}</td>
+                    <td>${u.last_name}</td>
+                    <td>${u.email}</td>
+                    <td><span class="badge badge-${u.role}">${u.role}</span></td>
+                    <td>${formatDate(u.created_at)}</td>
+                    <td>${canDelete ? `<button class="btn btn-danger btn-sm" onclick="deleteAdmin(${u.id},'${u.username}')">Delete</button>` : '—'}</td>
+                </tr>`;
+        });
+        if (all.length === 0) tbody.innerHTML = '<tr><td colspan="8">No admins found</td></tr>';
+    } catch (e) { console.error('Error loading admins:', e); }
+}
+
+async function loadScanLogs() {
+    try {
+        const res = await fetch('{{ url_for("admin_logs") }}?type=scan');
+        const logs = await res.json();
+        const tbody = document.getElementById('scanLogsTableBody');
+        tbody.innerHTML = '';
+        logs.forEach(l => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${l.id}</td>
+                    <td>${l.username}</td>
+                    <td>₱${l.predicted_denom}</td>
+                    <td>${(l.confidence * 100).toFixed(1)}%</td>
+                    <td>${formatDate(l.scanned_at)}</td>
+                </tr>`;
+        });
+        if (logs.length === 0) tbody.innerHTML = '<tr><td colspan="5">No scan logs</td></tr>';
+    } catch (e) { console.error('Error loading scan logs:', e); }
+}
+
+async function loadAuditLogs() {
+    try {
+        const res = await fetch('{{ url_for("admin_logs") }}?type=audit');
+        const logs = await res.json();
+        const tbody = document.getElementById('auditLogsTableBody');
+        tbody.innerHTML = '';
+        logs.forEach(l => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${l.id}</td>
+                    <td>${l.username}</td>
+                    <td>${l.event_type}</td>
+                    <td>${l.detail || '—'}</td>
+                    <td>${l.ip_address || '—'}</td>
+                    <td>${formatDate(l.created_at)}</td>
+                </tr>`;
+        });
+        if (logs.length === 0) tbody.innerHTML = '<tr><td colspan="6">No audit logs</td></tr>';
+    } catch (e) { console.error('Error loading audit logs:', e); }
+}
+
+async function deleteUser(id, username) {
+    if (!confirm(`Delete user "${username}"?`)) return;
+    try {
+        const res = await fetch(`/admin/delete-user/${id}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            speakText(`User ${username} deleted.`);
+            loadUsers();
+            loadStats();
+        } else {
+            alert(data.error || 'Failed to delete user');
+        }
+    } catch (e) { alert('Error deleting user'); }
+}
+
+async function deleteAdmin(id, username) {
+    if (!confirm(`Delete admin "${username}"?`)) return;
+    try {
+        const res = await fetch(`/admin/delete-admin/${id}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            speakText(`Admin ${username} deleted.`);
+            loadAdmins();
+            loadStats();
+        } else {
+            alert(data.error || 'Failed to delete admin');
+        }
+    } catch (e) { alert('Error deleting admin'); }
+}
+
+{% if current_user.role == 'superadmin' %}
+// Add Admin Modal
+const addAdminBtn = document.getElementById('addAdminBtn');
+const addAdminModal = document.getElementById('addAdminModal');
+const cancelAdminBtn = document.getElementById('cancelAdminBtn');
+const addAdminForm = document.getElementById('addAdminForm');
+
+addAdminBtn.addEventListener('click', () => addAdminModal.classList.add('show'));
+cancelAdminBtn.addEventListener('click', () => addAdminModal.classList.remove('show'));
+addAdminModal.addEventListener('click', (e) => { if (e.target === addAdminModal) addAdminModal.classList.remove('show'); });
+
+addAdminForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = {
+        username: document.getElementById('adminUsername').value.trim(),
+        first_name: document.getElementById('adminFirstName').value.trim(),
+        last_name: document.getElementById('adminLastName').value.trim(),
+        email: document.getElementById('adminEmail').value.trim(),
+        password: document.getElementById('adminPassword').value
+    };
+
+    try {
+        const res = await fetch('{{ url_for("add_admin") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        if (result.success) {
+            speakText('Admin created successfully.');
+            addAdminModal.classList.remove('show');
+            addAdminForm.reset();
+            loadAdmins();
+            loadStats();
+        } else {
+            alert(result.error || 'Failed to create admin');
+        }
+    } catch (err) { alert('Error creating admin'); }
+});
+{% endif %}
+</script>
+{% endblock %}

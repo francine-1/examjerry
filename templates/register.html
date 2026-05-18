@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Register - Philippine Banknote Recognition System{% endblock %}
+
+{% block content %}
+<div class="auth-container" role="main" aria-label="Registration form">
+    <div class="auth-card">
+        <div class="auth-header">
+            <h2>Create Account</h2>
+        </div>
+        <form method="POST" action="{{ url_for('register') }}" aria-label="Registration form">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-control" required
+                       minlength="3" maxlength="80" pattern="[a-zA-Z0-9_]+"
+                       aria-describedby="usernameHelp" accesskey="u">
+                <small id="usernameHelp" class="form-text">3-80 characters, letters, numbers, and underscores only</small>
+            </div>
+
+            <div class="form-group">
+                <label for="first_name">First Name</label>
+                <input type="text" id="first_name" name="first_name" class="form-control" required
+                       aria-describedby="firstNameHelp" accesskey="f">
+                <small id="firstNameHelp" class="form-text">Enter your first name</small>
+            </div>
+
+            <div class="form-group">
+                <label for="last_name">Last Name</label>
+                <input type="text" id="last_name" name="last_name" class="form-control" required
+                       aria-describedby="lastNameHelp" accesskey="l">
+                <small id="lastNameHelp" class="form-text">Enter your last name</small>
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <input type="email" id="email" name="email" class="form-control" required
+                       aria-describedby="emailHelp" accesskey="e">
+                <small id="emailHelp" class="form-text">A verification code will be sent to this email</small>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" class="form-control" required
+                       minlength="8" aria-describedby="passwordHelp">
+                <small id="passwordHelp" class="form-text">Minimum 8 characters, 1 uppercase, 1 digit, 1 special character</small>
+                <div class="password-strength">
+                    <div class="strength-bar">
+                        <div class="strength-fill" id="strengthFill"></div>
+                    </div>
+                    <span class="strength-text" id="strengthText" aria-live="polite"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="confirm_password">Confirm Password</label>
+                <input type="password" id="confirm_password" name="confirm_password" class="form-control" required
+                       aria-describedby="confirmHelp">
+                <small id="confirmHelp" class="form-text">Re-enter your password</small>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" accesskey="r">Create Account</button>
+        </form>
+
+        <div class="auth-footer">
+            <p>Already have an account? <a href="{{ url_for('login') }}">Login</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Voice synthesis for accessibility
+const synth = window.speechSynthesis;
+
+function speakText(text) {
+    if (synth.speaking) {
+        synth.cancel();
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.9;
+    utterance.pitch = 1;
+    synth.speak(utterance);
+}
+
+// Voice guidance on page load
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        speakText('Registration page. Enter your username, first name, last name, email, and password to create a new account.');
+    }, 500);
+});
+
+// Voice feedback on focus
+document.getElementById('first_name').addEventListener('focus', () => speakText('First name field'));
+document.getElementById('last_name').addEventListener('focus', () => speakText('Last name field'));
+document.getElementById('username').addEventListener('focus', () => speakText('Username field'));
+document.getElementById('email').addEventListener('focus', () => speakText('Email field'));
+document.getElementById('password').addEventListener('focus', () => speakText('Password field'));
+document.getElementById('confirm_password').addEventListener('focus', () => speakText('Confirm password field'));
+
+const passwordInput = document.getElementById('password');
+const confirmInput = document.getElementById('confirm_password');
+const strengthFill = document.getElementById('strengthFill');
+const strengthText = document.getElementById('strengthText');
+
+passwordInput.addEventListener('input', function() {
+    const password = this.value;
+    let strength = 0;
+    let strengthLabel = '';
+
+    if (password.length >= 8) strength += 25;
+    if (password.match(/[a-z]/) && password.match(/[A-Z]/)) strength += 25;
+    if (password.match(/\d/)) strength += 25;
+    if (password.match(/[^a-zA-Z\d]/)) strength += 25;
+
+    strengthFill.style.width = strength + '%';
+
+    if (strength <= 25) {
+        strengthFill.className = 'strength-fill strength-weak';
+        strengthLabel = 'Weak';
+    } else if (strength <= 50) {
+        strengthFill.className = 'strength-fill strength-medium';
+        strengthLabel = 'Medium';
+    } else if (strength <= 75) {
+        strengthFill.className = 'strength-fill strength-medium';
+        strengthLabel = 'Good';
+    } else {
+        strengthFill.className = 'strength-fill strength-strong';
+        strengthLabel = 'Strong';
+    }
+
+    strengthText.textContent = strengthLabel;
+});
+
+document.querySelector('form').addEventListener('submit', function(e) {
+    if (passwordInput.value !== confirmInput.value) {
+        e.preventDefault();
+        alert('Passwords do not match!');
+        speakText('Passwords do not match. Please try again.');
+    }
+});
+</script>
+{% endblock %}

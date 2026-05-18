@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}403 Forbidden{% endblock %}
+
+{% block content %}
+<div class="error-container" role="main" aria-label="Access denied">
+    <div>
+        <div class="error-code">403</div>
+        <div class="error-message">Access Denied — You don't have permission to view this page.</div>
+        <a href="{{ url_for('index') }}" class="btn btn-primary">Go Home</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const synth = window.speechSynthesis;
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        const u = new SpeechSynthesisUtterance('Error 403. Access denied. You do not have permission to view this page.');
+        u.rate = 0.9;
+        synth.speak(u);
+    }, 500);
+});
+</script>
+{% endblock %}

@@ -136,7 +136,8 @@ class User(UserMixin, db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False)
     email_enc = db.Column(db.Text, nullable=False)
     password_hash = db.Column(db.String(128), nullable=False)
-    full_name_enc = db.Column(db.Text)
+    first_name_enc = db.Column(db.Text)
+    last_name_enc = db.Column(db.Text)
     role = db.Column(db.String(20), nullable=False, default='user')
     is_verified = db.Column(db.Boolean, nullable=False, default=False)
     otp_code = db.Column(db.String(6))
@@ -149,14 +150,32 @@ class User(UserMixin, db.Model):
         return decrypt(self.email_enc)
     
     @property
+    def first_name(self):
+        return decrypt(self.first_name_enc) if self.first_name_enc else None
+    
+    @property
+    def last_name(self):
+        return decrypt(self.last_name_enc) if self.last_name_enc else None
+    
+    @property
     def full_name(self):
-        return decrypt(self.full_name_enc) if self.full_name_enc else None
+        fn = self.first_name or ''
+        ln = self.last_name or ''
+        return f"{fn} {ln}".strip() or None
     
     def get_email(self):
         return decrypt(self.email_enc)
     
+    def get_first_name(self):
+        return decrypt(self.first_name_enc) if self.first_name_enc else None
+    
+    def get_last_name(self):
+        return decrypt(self.last_name_enc) if self.last_name_enc else None
+    
     def get_full_name(self):
-        return decrypt(self.full_name_enc) if self.full_name_enc else None
+        fn = self.get_first_name() or ''
+        ln = self.get_last_name() or ''
+        return f"{fn} {ln}".strip() or None
 
 class ScanLog(db.Model):
     __tablename__ = 'scan_logs'
@@ -252,6 +271,7 @@ def db_init():
         #    older schema that used non-encrypted column names.
         _migrate_scan_logs(inspector)
         _migrate_audit_logs(inspector)
+        _migrate_users_fullname(inspector)
         print("Database tables already exist — migration check complete.")
 
 
@@ -303,6 +323,50 @@ def _migrate_scan_logs(inspector):
                     conn.rollback()
 
 
+def _migrate_users_fullname(inspector):
+    """Migrate full_name_enc → first_name_enc + last_name_enc in users table."""
+    from sqlalchemy import text
+
+    if not inspector.has_table('users'):
+        return
+
+    cols = _get_column_names(inspector, 'users')
+
+    with db.engine.connect() as conn:
+        # Add first_name_enc if missing
+        if 'first_name_enc' not in cols:
+            try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN `first_name_enc` TEXT NULL"))
+                conn.commit()
+                print("  Added column users.first_name_enc")
+            except Exception as e:
+                print(f"  Migration warning (first_name_enc): {e}")
+                conn.rollback()
+
+        # Add last_name_enc if missing
+        if 'last_name_enc' not in cols:
+            try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN `last_name_enc` TEXT NULL"))
+                conn.commit()
+                print("  Added column users.last_name_enc")
+            except Exception as e:
+                print(f"  Migration warning (last_name_enc): {e}")
+                conn.rollback()
+
+        # Copy full_name_enc → first_name_enc where first_name_enc is still NULL
+        if 'full_name_enc' in cols:
+            try:
+                conn.execute(text(
+                    "UPDATE users SET first_name_enc = full_name_enc "
+                    "WHERE first_name_enc IS NULL AND full_name_enc IS NOT NULL"
+                ))
+                conn.commit()
+                print("  Migrated full_name_enc → first_name_enc")
+            except Exception as e:
+                print(f"  Migration warning (copy full_name): {e}")
+                conn.rollback()
+
+
 def _migrate_audit_logs(inspector):
     """Rename legacy plain columns in audit_logs to their _enc equivalents."""
     from sqlalchemy import text
@@ -343,31 +407,33 @@ def _migrate_audit_logs(inspector):
                     conn.rollback()
 
 def create_default_superadmin():
-    """Create default superadmin account if it doesn't exist."""
+    """Create default superadmin account (admin / admin123) with encrypted fields."""
     from sqlalchemy import text
     
     # Check if admin exists
     result = db.session.execute(text("SELECT COUNT(*) FROM users WHERE username = 'admin'")).scalar()
     
     if result == 0:
-        # Hash password: admin + Admin@12345
-        password_hash = hash_password('admin', 'Admin@12345')
+        # Hash password: admin + admin123
+        password_hash = hash_password('admin', 'admin123')
         
-        # Encrypt email and full name
+        # Encrypt sensitive fields
         email_enc = encrypt('admin@banknote-system.local')
-        full_name_enc = encrypt('System Administrator')
+        first_name_enc = encrypt('System')
+        last_name_enc = encrypt('Administrator')
         
         # Insert superadmin
         db.session.execute(text("""
-            INSERT INTO users (username, email_enc, password_hash, full_name_enc, role, is_verified)
-            VALUES ('admin', :email, :hash, :name, 'superadmin', 1)
+            INSERT INTO users (username, email_enc, password_hash, first_name_enc, last_name_enc, role, is_verified)
+            VALUES ('admin', :email, :hash, :fname, :lname, 'superadmin', 1)
         """), {
             'email': email_enc,
             'hash': password_hash,
-            'name': full_name_enc
+            'fname': first_name_enc,
+            'lname': last_name_enc
         })
         db.session.commit()
-        print("Default superadmin account created (username: admin, password: Admin@12345)")
+        print("Default superadmin account created (username: admin, password: admin123)")
 
 # ─── SECTION 8: ML MODEL LOADING ──
 _model = None
@@ -586,11 +652,12 @@ def register():
         return redirect(url_for('index'))
     
     if request.method == 'POST':
-        username = request.form.get('username')
-        email = request.form.get('email')
-        full_name = request.form.get('full_name')
-        password = request.form.get('password')
-        confirm_password = request.form.get('confirm_password')
+        username = request.form.get('username', '').strip()
+        first_name = request.form.get('first_name', '').strip()
+        last_name = request.form.get('last_name', '').strip()
+        email = request.form.get('email', '').strip()
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
         
         # Validation
         if User.query.filter_by(username=username).first():
@@ -613,7 +680,8 @@ def register():
         
         # Encrypt sensitive data
         email_enc = encrypt(email)
-        full_name_enc = encrypt(full_name)
+        first_name_enc = encrypt(first_name) if first_name else None
+        last_name_enc = encrypt(last_name) if last_name else None
         
         # Generate OTP
         otp_code = str(secrets.randbelow(900000) + 100000)
@@ -624,7 +692,8 @@ def register():
             username=username,
             email_enc=email_enc,
             password_hash=password_hash,
-            full_name_enc=full_name_enc,
+            first_name_enc=first_name_enc,
+            last_name_enc=last_name_enc,
             otp_code=otp_code,
             otp_expires=otp_expires,
             is_verified=False
@@ -799,14 +868,12 @@ def user_scan_history():
                         .order_by(ScanLog.scanned_at.desc())\
                         .limit(10).all()
     
-    return jsonify({
-        'scans': [{
-            'image_filename': scan.image_filename,
-            'predicted_denom': scan.predicted_denom,
-            'confidence': scan.confidence,
-            'scanned_at': scan.scanned_at.isoformat()
-        } for scan in scans]
-    })
+    return jsonify([{
+        'image_filename': scan.image_filename,
+        'predicted_denom': scan.predicted_denom,
+        'confidence': scan.confidence,
+        'scanned_at': scan.scanned_at.isoformat()
+    } for scan in scans])
 
 @app.route('/scan', methods=['POST'])
 @login_required
@@ -981,7 +1048,8 @@ def admin_users():
         'id': user.id,
         'username': user.username,
         'email': user.get_email(),
-        'full_name': user.get_full_name(),
+        'first_name': user.get_first_name(),
+        'last_name': user.get_last_name(),
         'role': user.role,
         'is_verified': user.is_verified,
         'created_at': user.created_at.isoformat(),
@@ -1042,7 +1110,8 @@ def add_admin():
     
     username = data.get('username')
     email = data.get('email')
-    full_name = data.get('full_name')
+    first_name = data.get('first_name', '')
+    last_name = data.get('last_name', '')
     password = data.get('password')
     
     # Validation
@@ -1060,14 +1129,16 @@ def add_admin():
     
     # Encrypt data
     email_enc = encrypt(email)
-    full_name_enc = encrypt(full_name)
+    first_name_enc = encrypt(first_name) if first_name else None
+    last_name_enc = encrypt(last_name) if last_name else None
     
     # Create admin
     admin = User(
         username=username,
         email_enc=email_enc,
         password_hash=password_hash,
-        full_name_enc=full_name_enc,
+        first_name_enc=first_name_enc,
+        last_name_enc=last_name_enc,
         role='admin',
         is_verified=True
     )
