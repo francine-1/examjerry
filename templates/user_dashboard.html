@@ -604,7 +604,7 @@ replayBtn.addEventListener('click', () => {
 // Load scan history
 async function loadHistory() {
     try {
-        const response = await fetch('{{ url_for("user_history") }}');
+        const response = await fetch('{{ url_for("user_scan_history") }}');
         const history = await response.json();
 
         if (history.length === 0) {
