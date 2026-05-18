@@ -1,0 +1,518 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - Philippine Banknote Recognition System{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.css">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding: 2rem;">
+    <div class="card-header" style="border-bottom: none; padding-bottom: 0;">
+        <h1>Admin Dashboard</h1>
+        <p style="margin-top: 0.5rem; opacity: 0.8;">
+            Welcome, {{ current_user.username }} 
+            <span class="badge badge-{{ 'danger' if current_user.role == 'superadmin' else 'primary' }}">
+                {{ current_user.role|upper }}
+            </span>
+        </p>
+    </div>
+    
+    <!-- Dashboard Cards -->
+    <div class="dashboard-cards" style="margin-top: 2rem;">
+        <div class="dashboard-card">
+            <div class="dashboard-card-value" id="totalUsers">-</div>
+            <div class="dashboard-card-label">Total Users</div>
+        </div>
+        <div class="dashboard-card">
+            <div class="dashboard-card-value" id="totalScans">-</div>
+            <div class="dashboard-card-label">Total Scans</div>
+        </div>
+        <div class="dashboard-card">
+            <div class="dashboard-card-value" id="todayScans">-</div>
+            <div class="dashboard-card-label">Today's Scans</div>
+        </div>
+        <div class="dashboard-card">
+            <div class="dashboard-card-value" id="mostScanned">-</div>
+            <div class="dashboard-card-label">Most Scanned</div>
+        </div>
+        {% if current_user.role == 'superadmin' %}
+        <div class="dashboard-card">
+            <div class="dashboard-card-value" id="totalAdmins">-</div>
+            <div class="dashboard-card-label">Total Admins</div>
+        </div>
+        {% endif %}
+    </div>
+    
+    <!-- Superadmin Only: Admin Management -->
+    {% if current_user.role == 'superadmin' %}
+    <div class="card" style="margin-top: 2rem;">
+        <div class="card-header">
+            <h2>Admin Management</h2>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAdminModal" style="float: right;">
+                + Add Admin
+            </button>
+        </div>
+        <div class="card-body">
+            <table class="table" id="adminsTable">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Created</th>
+                        <th>Last Login</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Admins will be loaded here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+    
+    <!-- Users Table -->
+    <div class="card" style="margin-top: 2rem;">
+        <div class="card-header">
+            <h2>Users</h2>
+        </div>
+        <div class="card-body">
+            <table class="table" id="usersTable">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Full Name</th>
+                        <th>Role</th>
+                        <th>Verified</th>
+                        <th>Created</th>
+                        <th>Last Login</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Users will be loaded here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Scan Logs Table -->
+    <div class="card" style="margin-top: 2rem;">
+        <div class="card-header">
+            <h2>Scan Logs</h2>
+        </div>
+        <div class="card-body">
+            <table class="table" id="scanLogsTable">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Image</th>
+                        <th>Denomination</th>
+                        <th>Confidence</th>
+                        <th>Scanned At</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Scan logs will be loaded here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Charts -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 2rem; margin-top: 2rem;">
+        <div class="card">
+            <div class="card-header">
+                <h2>Scans by Denomination</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="denominationChart"></canvas>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <h2>Scans Over Time (Last 30 Days)</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="timeChart"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Audit Logs -->
+    <div class="card" style="margin-top: 2rem;">
+        <div class="card-header">
+            <h2>Audit Logs</h2>
+        </div>
+        <div class="card-body">
+            <table class="table" id="auditLogsTable">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>User</th>
+                        <th>Event Type</th>
+                        <th>Detail</th>
+                        <th>IP Address</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Audit logs will be loaded here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Admin Modal -->
+{% if current_user.role == 'superadmin' %}
+<div class="modal fade" id="addAdminModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add New Admin</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addAdminForm">
+                    <div class="form-group">
+                        <label for="adminUsername" class="form-label">Username</label>
+                        <input type="text" class="form-control" id="adminUsername" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminEmail" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="adminEmail" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminFullName" class="form-label">Full Name</label>
+                        <input type="text" class="form-control" id="adminFullName" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminPassword" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="adminPassword" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="saveAdminBtn">Add Admin</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+let usersTable, adminsTable, scanLogsTable, auditLogsTable;
+let denominationChart, timeChart;
+
+// Load dashboard data
+async function loadDashboardData() {
+    try {
+        const response = await fetch('{{ url_for("admin_dashboard") }}/stats');
+        const data = await response.json();
+        
+        document.getElementById('totalUsers').textContent = data.total_users;
+        document.getElementById('totalScans').textContent = data.total_scans;
+        document.getElementById('todayScans').textContent = data.today_scans;
+        document.getElementById('mostScanned').textContent = '₱' + data.most_scanned;
+        
+        {% if current_user.role == 'superadmin' %}
+        document.getElementById('totalAdmins').textContent = data.total_admins;
+        {% endif %}
+    } catch (error) {
+        console.error('Error loading dashboard data:', error);
+    }
+}
+
+// Load users
+async function loadUsers() {
+    try {
+        const response = await fetch('{{ url_for("admin_users") }}');
+        const users = await response.json();
+        
+        const tbody = document.querySelector('#usersTable tbody');
+        tbody.innerHTML = '';
+        
+        users.forEach(user => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${user.username}</td>
+                <td>${user.email}</td>
+                <td>${user.full_name}</td>
+                <td><span class="badge badge-${'danger' if user.role == 'superadmin' else 'primary' if user.role == 'admin' else 'success'}">${user.role}</span></td>
+                <td>${user.is_verified ? '✓' : '✗'}</td>
+                <td>${new Date(user.created_at).toLocaleDateString()}</td>
+                <td>${user.last_login ? new Date(user.last_login).toLocaleDateString() : 'Never'}</td>
+                <td>
+                    {% if current_user.role == 'superadmin' %}
+                    ${user.role != 'superadmin' ? `
+                    <button class="btn btn-danger btn-sm" onclick="deleteUser(${user.id})">Delete</button>
+                    ` : ''}
+                    {% else %}
+                    ${user.role == 'user' ? `
+                    <button class="btn btn-danger btn-sm" onclick="deleteUser(${user.id})">Delete</button>
+                    ` : ''}
+                    {% endif %}
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+        
+        if (usersTable) usersTable.destroy();
+        usersTable = $('#usersTable').DataTable();
+    } catch (error) {
+        console.error('Error loading users:', error);
+    }
+}
+
+// Load admins (superadmin only)
+{% if current_user.role == 'superadmin' %}
+async function loadAdmins() {
+    try {
+        const response = await fetch('{{ url_for("admin_users") }}?role=admin');
+        const admins = await response.json();
+        
+        const tbody = document.querySelector('#adminsTable tbody');
+        tbody.innerHTML = '';
+        
+        admins.forEach(admin => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${admin.username}</td>
+                <td>${admin.email}</td>
+                <td><span class="badge badge-primary">${admin.role}</span></td>
+                <td>${new Date(admin.created_at).toLocaleDateString()}</td>
+                <td>${admin.last_login ? new Date(admin.last_login).toLocaleDateString() : 'Never'}</td>
+                <td>
+                    <button class="btn btn-danger btn-sm" onclick="deleteAdmin(${admin.id})">Delete</button>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+        
+        if (adminsTable) adminsTable.destroy();
+        adminsTable = $('#adminsTable').DataTable();
+    } catch (error) {
+        console.error('Error loading admins:', error);
+    }
+}
+{% endif %}
+
+// Load scan logs
+async function loadScanLogs() {
+    try {
+        const response = await fetch('{{ url_for("admin_logs") }}');
+        const logs = await response.json();
+        
+        const tbody = document.querySelector('#scanLogsTable tbody');
+        tbody.innerHTML = '';
+        
+        logs.forEach(log => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${log.username}</td>
+                <td><img src="/static/uploads/${log.image_filename}" style="width: 60px; height: 60px; object-fit: cover; border-radius: 5px;"></td>
+                <td>₱${log.predicted_denom}</td>
+                <td>${(log.confidence * 100).toFixed(1)}%</td>
+                <td>${new Date(log.scanned_at).toLocaleString()}</td>
+            `;
+            tbody.appendChild(row);
+        });
+        
+        if (scanLogsTable) scanLogsTable.destroy();
+        scanLogsTable = $('#scanLogsTable').DataTable();
+    } catch (error) {
+        console.error('Error loading scan logs:', error);
+    }
+}
+
+// Load audit logs
+async function loadAuditLogs() {
+    try {
+        const response = await fetch('{{ url_for("admin_logs") }}?type=audit');
+        const logs = await response.json();
+        
+        const tbody = document.querySelector('#auditLogsTable tbody');
+        tbody.innerHTML = '';
+        
+        logs.forEach(log => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${new Date(log.created_at).toLocaleString()}</td>
+                <td>${log.username || 'System'}</td>
+                <td><span class="badge badge-info">${log.event_type}</span></td>
+                <td>${log.detail || '-'}</td>
+                <td>${log.ip_address || '-'}</td>
+            `;
+            tbody.appendChild(row);
+        });
+        
+        if (auditLogsTable) auditLogsTable.destroy();
+        auditLogsTable = $('#auditLogsTable').DataTable();
+    } catch (error) {
+        console.error('Error loading audit logs:', error);
+    }
+}
+
+// Load charts
+async function loadCharts() {
+    try {
+        const response = await fetch('{{ url_for("admin_dashboard") }}/charts');
+        const data = await response.json();
+        
+        // Denomination chart
+        const denomCtx = document.getElementById('denominationChart').getContext('2d');
+        if (denominationChart) denominationChart.destroy();
+        denominationChart = new Chart(denomCtx, {
+            type: 'bar',
+            data: {
+                labels: data.denomination_labels,
+                datasets: [{
+                    label: 'Number of Scans',
+                    data: data.denomination_counts,
+                    backgroundColor: 'rgba(0, 102, 204, 0.6)',
+                    borderColor: 'rgba(0, 102, 204, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+        
+        // Time chart
+        const timeCtx = document.getElementById('timeChart').getContext('2d');
+        if (timeChart) timeChart.destroy();
+        timeChart = new Chart(timeCtx, {
+            type: 'line',
+            data: {
+                labels: data.time_labels,
+                datasets: [{
+                    label: 'Scans',
+                    data: data.time_counts,
+                    borderColor: 'rgba(40, 167, 69, 1)',
+                    backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    } catch (error) {
+        console.error('Error loading charts:', error);
+    }
+}
+
+// Delete user
+async function deleteUser(userId) {
+    if (!confirm('Are you sure you want to delete this user?')) return;
+    
+    try {
+        const response = await fetch(`/admin/delete-user/${userId}`, {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            alert('User deleted successfully');
+            loadUsers();
+            loadDashboardData();
+        } else {
+            alert('Error deleting user');
+        }
+    } catch (error) {
+        alert('Error deleting user: ' + error.message);
+    }
+}
+
+// Delete admin (superadmin only)
+{% if current_user.role == 'superadmin' %}
+async function deleteAdmin(adminId) {
+    if (!confirm('Are you sure you want to delete this admin?')) return;
+    
+    try {
+        const response = await fetch(`/admin/delete-admin/${adminId}`, {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            alert('Admin deleted successfully');
+            loadAdmins();
+            loadDashboardData();
+        } else {
+            alert('Error deleting admin');
+        }
+    } catch (error) {
+        alert('Error deleting admin: ' + error.message);
+    }
+}
+
+// Add admin
+document.getElementById('saveAdminBtn').addEventListener('click', async () => {
+    const username = document.getElementById('adminUsername').value;
+    const email = document.getElementById('adminEmail').value;
+    const fullName = document.getElementById('adminFullName').value;
+    const password = document.getElementById('adminPassword').value;
+    
+    try {
+        const response = await fetch('{{ url_for("add_admin") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                username: username,
+                email: email,
+                full_name: fullName,
+                password: password
+            })
+        });
+        
+        if (response.ok) {
+            alert('Admin added successfully');
+            bootstrap.Modal.getInstance(document.getElementById('addAdminModal')).hide();
+            document.getElementById('addAdminForm').reset();
+            loadAdmins();
+            loadUsers();
+            loadDashboardData();
+        } else {
+            const data = await response.json();
+            alert('Error adding admin: ' + (data.error || 'Unknown error'));
+        }
+    } catch (error) {
+        alert('Error adding admin: ' + error.message);
+    }
+});
+{% endif %}
+
+// Load all data on page load
+loadDashboardData();
+loadUsers();
+{% if current_user.role == 'superadmin' %}
+loadAdmins();
+{% endif %}
+loadScanLogs();
+loadAuditLogs();
+loadCharts();
+</script>
+{% endblock %}

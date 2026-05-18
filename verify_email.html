@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Email - Philippine Banknote Recognition System{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 500px; padding: 4rem 2rem;">
+    <div class="card">
+        <div class="card-header">
+            <h1>Verify Your Email</h1>
+        </div>
+        <div class="card-body">
+            <p style="margin-bottom: 1.5rem;">
+                Enter the 6-digit verification code sent to your email address.
+            </p>
+            
+            <form method="POST" action="{{ url_for('verify_email') }}" role="form" aria-label="Email verification form">
+                <div class="otp-container" role="group" aria-label="One-time password input">
+                    <input 
+                        type="text" 
+                        class="otp-input" 
+                        id="otp1" 
+                        name="otp1" 
+                        maxlength="1" 
+                        required 
+                        autocomplete="off"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        aria-label="First digit of verification code"
+                    >
+                    <input 
+                        type="text" 
+                        class="otp-input" 
+                        id="otp2" 
+                        name="otp2" 
+                        maxlength="1" 
+                        required 
+                        autocomplete="off"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        aria-label="Second digit of verification code"
+                    >
+                    <input 
+                        type="text" 
+                        class="otp-input" 
+                        id="otp3" 
+                        name="otp3" 
+                        maxlength="1" 
+                        required 
+                        autocomplete="off"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        aria-label="Third digit of verification code"
+                    >
+                    <input 
+                        type="text" 
+                        class="otp-input" 
+                        id="otp4" 
+                        name="otp4" 
+                        maxlength="1" 
+                        required 
+                        autocomplete="off"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        aria-label="Fourth digit of verification code"
+                    >
+                    <input 
+                        type="text" 
+                        class="otp-input" 
+                        id="otp5" 
+                        name="otp5" 
+                        maxlength="1" 
+                        required 
+                        autocomplete="off"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        aria-label="Fifth digit of verification code"
+                    >
+                    <input 
+                        type="text" 
+                        class="otp-input" 
+                        id="otp6" 
+                        name="otp6" 
+                        maxlength="1" 
+                        required 
+                        autocomplete="off"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        aria-label="Sixth digit of verification code"
+                    >
+                </div>
+                
+                <button type="submit" class="btn btn-primary" style="width: 100%;">
+                    Verify Email
+                </button>
+            </form>
+            
+            <div style="margin-top: 1.5rem; text-align: center;">
+                <p>Didn't receive the code?</p>
+                <button id="resendBtn" class="btn btn-outline" disabled>
+                    Resend Code (<span id="countdown">60</span>s)
+                </button>
+            </div>
+            
+            <div style="margin-top: 1rem; text-align: center;">
+                <p style="font-size: 0.9rem; color: var(--text-color); opacity: 0.7;">
+                    Code expires in 10 minutes
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Voice synthesis for accessibility
+const synth = window.speechSynthesis;
+
+function speakText(text) {
+    if (synth.speaking) {
+        synth.cancel();
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.9;
+    utterance.pitch = 1;
+    synth.speak(utterance);
+}
+
+// Voice guidance on page load
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        speakText('Email verification page. Enter the 6-digit code sent to your email address.');
+    }, 500);
+});
+
+const otpInputs = document.querySelectorAll('.otp-input');
+const resendBtn = document.getElementById('resendBtn');
+const countdownSpan = document.getElementById('countdown');
+let countdown = 60;
+
+// Auto-advance to next input
+otpInputs.forEach((input, index) => {
+    input.addEventListener('input', function(e) {
+        // Only allow numbers
+        this.value = this.value.replace(/[^0-9]/g, '');
+        
+        if (this.value.length === 1 && index < otpInputs.length - 1) {
+            otpInputs[index + 1].focus();
+        }
+    });
+    
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'Backspace' && this.value.length === 0 && index > 0) {
+            otpInputs[index - 1].focus();
+        }
+    });
+    
+    // Handle paste
+    input.addEventListener('paste', function(e) {
+        e.preventDefault();
+        const pastedData = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6);
+        
+        pastedData.split('').forEach((char, i) => {
+            if (otpInputs[i]) {
+                otpInputs[i].value = char;
+            }
+        });
+        
+        if (pastedData.length > 0) {
+            otpInputs[Math.min(pastedData.length, 5)].focus();
+        }
+    });
+});
+
+// Countdown timer
+const countdownInterval = setInterval(() => {
+    countdown--;
+    countdownSpan.textContent = countdown;
+    speakText('New verification code sent to your email.');
+            
+    if (countdown <= 0) {
+        clearInterval(countdownInterval);
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Resend Code';
+    }
+}, 1000);
+
+// Resend OTP
+resendBtn.addEventListener('click', function() {
+    fetch('{{ url_for("resend_otp") }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('New verification code sent to your email!');
+            countdown = 60;
+            countdownSpan.textContent = countdown;
+            resendBtn.disabled = true;
+            resendBtn.innerHTML = 'Resend Code (<span id="countdown">' + countdown + '</span>s)';
+            
+            // Restart countdown
+            const newCountdownInterval = setInterval(() => {
+                countdown--;
+                document.getElementById('countdown').textContent = countdown;
+                
+                if (countdown <= 0) {
+                    clearInterval(newCountdownInterval);
+                    resendBtn.disabled = false;
+                    resendBtn.textContent = 'Resend Code';
+                }
+            }, 1000);
+        } else {
+            alert('Failed to resend code. Please try again.');
+        }
+    })
+    .catch(error => {
+        alert('Error resending code. Please try again.');
+    });
+});
+</script>
+{% endblock %}

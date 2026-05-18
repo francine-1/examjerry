@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}413 - File Too Large{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 600px; padding: 4rem 2rem; text-align: center;">
+    <div class="card">
+        <div class="card-body">
+            <h1 style="font-size: 6rem; color: var(--warning-color); margin-bottom: 1rem;">413</h1>
+            <h2 style="margin-bottom: 1rem;">File Too Large</h2>
+            <p style="margin-bottom: 2rem; opacity: 0.8;">
+                The file you uploaded exceeds the maximum size limit of 5MB.
+            </p>
+            <a href="javascript:history.back()" class="btn btn-primary">
+                Go Back
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
