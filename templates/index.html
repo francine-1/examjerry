@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Philippine Banknote Recognition System{% endblock %}
+
+{% block content %}
+<div class="auth-container" role="main" aria-label="Welcome page">
+    <div class="auth-card" style="max-width:600px; text-align:center;">
+        <div class="auth-header">
+            <h1 style="font-size:2rem;">🏦 Philippine Banknote Recognition System</h1>
+            <p style="color:var(--text-muted); margin-top:0.5rem;">
+                Identify Philippine banknote denominations using AI-powered image recognition
+            </p>
+        </div>
+
+        <div style="margin:2rem 0;">
+            <p style="font-size:0.95rem; margin-bottom:1.5rem;">
+                Upload or capture an image of a Philippine banknote and our system will identify
+                its denomination with high accuracy.
+            </p>
+
+            {% if current_user.is_authenticated %}
+                {% if current_user.role in ('admin', 'superadmin') %}
+                    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-primary">Go to Admin Dashboard</a>
+                {% else %}
+                    <a href="{{ url_for('user_dashboard') }}" class="btn btn-primary">Go to Scanner</a>
+                {% endif %}
+            {% else %}
+                <a href="{{ url_for('login') }}" class="btn btn-primary" style="margin-right:0.5rem;">Login</a>
+                <a href="{{ url_for('register') }}" class="btn btn-outline">Register</a>
+            {% endif %}
+        </div>
+
+        <div style="font-size:0.85rem; color:var(--text-muted);">
+            <p>Supported denominations: ₱20, ₱50, ₱100, ₱200, ₱500, ₱1000</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const synth = window.speechSynthesis;
+function speakText(text) {
+    if (synth.speaking) synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9;
+    synth.speak(u);
+}
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        speakText('Welcome to the Philippine Banknote Recognition System. Use Login or Register to get started.');
+    }, 500);
+});
+</script>
+{% endblock %}

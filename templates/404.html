@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}404 Not Found{% endblock %}
+
+{% block content %}
+<div class="error-container" role="main" aria-label="Page not found">
+    <div>
+        <div class="error-code">404</div>
+        <div class="error-message">Page Not Found — The page you're looking for doesn't exist.</div>
+        <a href="{{ url_for('index') }}" class="btn btn-primary">Go Home</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const synth = window.speechSynthesis;
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        const u = new SpeechSynthesisUtterance('Error 404. Page not found.');
+        u.rate = 0.9;
+        synth.speak(u);
+    }, 500);
+});
+</script>
+{% endblock %}

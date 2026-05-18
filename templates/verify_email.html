@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Email - Philippine Banknote Recognition System{% endblock %}
+
+{% block content %}
+<div class="auth-container" role="main" aria-label="Email verification form">
+    <div class="auth-card">
+        <div class="auth-header">
+            <h2>Verify Your Email</h2>
+            <p style="color:var(--text-muted); font-size:0.9rem; margin-top:0.5rem;">
+                Enter the 6-digit code sent to your email
+            </p>
+        </div>
+
+        <form method="POST" action="{{ url_for('verify_email') }}" id="otpForm" aria-label="OTP verification form">
+            <div class="otp-container">
+                <input type="text" name="otp1" class="otp-input" maxlength="1" pattern="[0-9a-fA-F]" required autofocus aria-label="Digit 1">
+                <input type="text" name="otp2" class="otp-input" maxlength="1" pattern="[0-9a-fA-F]" required aria-label="Digit 2">
+                <input type="text" name="otp3" class="otp-input" maxlength="1" pattern="[0-9a-fA-F]" required aria-label="Digit 3">
+                <input type="text" name="otp4" class="otp-input" maxlength="1" pattern="[0-9a-fA-F]" required aria-label="Digit 4">
+                <input type="text" name="otp5" class="otp-input" maxlength="1" pattern="[0-9a-fA-F]" required aria-label="Digit 5">
+                <input type="text" name="otp6" class="otp-input" maxlength="1" pattern="[0-9a-fA-F]" required aria-label="Digit 6">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Verify Email</button>
+        </form>
+
+        <div class="auth-footer">
+            <p>Didn't receive the code?
+                <a href="#" id="resendBtn" aria-label="Resend verification code">Resend Code</a>
+            </p>
+            <p><a href="{{ url_for('login') }}">Back to Login</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const synth = window.speechSynthesis;
+function speakText(text) {
+    if (synth.speaking) synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9;
+    synth.speak(u);
+}
+
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        speakText('Email verification. Enter the 6-digit code sent to your email.');
+    }, 500);
+});
+
+const otpInputs = document.querySelectorAll('.otp-input');
+otpInputs.forEach((input, index) => {
+    input.addEventListener('input', (e) => {
+        if (e.target.value && index < otpInputs.length - 1) {
+            otpInputs[index + 1].focus();
+        }
+    });
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !e.target.value && index > 0) {
+            otpInputs[index - 1].focus();
+        }
+    });
+    input.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const data = e.clipboardData.getData('text').trim();
+        for (let i = 0; i < Math.min(data.length, 6); i++) {
+            otpInputs[i].value = data[i];
+        }
+        otpInputs[Math.min(data.length, 6) - 1].focus();
+    });
+});
+
+document.getElementById('resendBtn').addEventListener('click', async (e) => {
+    e.preventDefault();
+    try {
+        const res = await fetch('{{ url_for("resend_otp") }}', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            speakText('A new verification code has been sent to your email.');
+            alert('A new code has been sent to your email.');
+        } else {
+            alert(data.error || 'Failed to resend code.');
+        }
+    } catch (err) {
+        alert('Error resending code.');
+    }
+});
+</script>
+{% endblock %}

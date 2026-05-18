@@ -1,0 +1,635 @@
+{% extends "base.html" %}
+
+{% block title %}User Dashboard - Philippine Banknote Recognition System{% endblock %}
+
+{% block extra_css %}
+<style>
+.preview-container {
+    display: none;
+    margin-top: 1.5rem;
+    text-align: center;
+}
+
+.preview-container.show {
+    display: block;
+}
+
+.preview-image {
+    max-width: 100%;
+    max-height: 400px;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.scan-btn {
+    display: none;
+    margin-top: 1rem;
+}
+
+.scan-btn.show {
+    display: inline-block;
+}
+
+.camera-container {
+    display: none;
+    margin-top: 1.5rem;
+    text-align: center;
+}
+
+.camera-container.show {
+    display: block;
+}
+
+#cameraPreview {
+    max-width: 100%;
+    max-height: 400px;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    background: #000;
+}
+
+.camera-controls {
+    margin-top: 1rem;
+}
+
+.auto-capture-indicator {
+    display: inline-block;
+    padding: 0.5rem 1rem;
+    background: #28a745;
+    color: white;
+    border-radius: 5px;
+    margin-top: 1rem;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* Keyboard shortcuts panel */
+.shortcuts-panel {
+    background: var(--card-bg, #f8f9fa);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 10px;
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.shortcuts-panel h4 {
+    margin-bottom: 0.75rem;
+    font-size: 1rem;
+}
+
+.shortcuts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.5rem;
+}
+
+.shortcut-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.shortcut-key {
+    display: inline-block;
+    background: #333;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 0.85rem;
+    min-width: 60px;
+    text-align: center;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container" role="main" aria-label="Banknote Scanner Dashboard">
+    <div class="dashboard-header">
+        <h2>Banknote Scanner</h2>
+        <p>Upload or capture a Philippine banknote image to identify its denomination</p>
+    </div>
+
+    <!-- Keyboard Shortcuts Panel -->
+    <div class="shortcuts-panel" id="shortcutsPanel" role="region" aria-label="Keyboard shortcuts guide">
+        <h4>⌨️ Keyboard Shortcuts</h4>
+        <div class="shortcuts-grid">
+            <div class="shortcut-item"><span class="shortcut-key">Alt+U</span> Upload Image</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+C</span> Open Camera</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+S</span> Scan Banknote</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+H</span> View History</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+R</span> Replay Audio</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+X</span> Clear Image</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+K</span> Toggle Shortcuts</div>
+            <div class="shortcut-item"><span class="shortcut-key">Alt+V</span> Voice Guide</div>
+        </div>
+    </div>
+
+    <!-- Upload Zone -->
+    <div class="upload-zone" id="uploadZone" tabindex="0" role="button"
+         aria-label="Drop zone for banknote image. Press Enter or Alt+U to choose a file.">
+        <div class="upload-icon">📸</div>
+        <p>Drop your banknote image here</p>
+        <span>or</span>
+        <input type="file" id="fileInput" accept="image/jpeg,image/jpg,image/png"
+               class="file-input" aria-label="Choose banknote image file" accesskey="u">
+        <label for="fileInput" class="btn btn-outline" tabindex="-1">Choose File</label>
+        <button class="btn btn-secondary" id="cameraBtn" aria-label="Open camera to capture banknote" accesskey="c">
+            📷 Open Camera
+        </button>
+        <small>Supported formats: JPG, JPEG, PNG (Max 5MB)</small>
+    </div>
+
+    <!-- Camera Container -->
+    <div class="camera-container" id="cameraContainer" role="region" aria-label="Camera preview">
+        <h3>Camera Preview</h3>
+        <video id="cameraPreview" autoplay playsinline aria-label="Live camera feed"></video>
+        <div class="camera-controls">
+            <button class="btn btn-danger" id="closeCameraBtn" aria-label="Close camera" accesskey="x">✕ Close Camera</button>
+        </div>
+        <div id="waitingIndicator" class="auto-capture-indicator" style="background:#6c757d;">
+            👁️ Waiting for banknote...
+        </div>
+        <div id="autoCaptureIndicator" class="auto-capture-indicator" style="display:none;">
+            🔍 Banknote detected! Capturing in <span id="countdown">5</span> s...
+        </div>
+    </div>
+
+    <!-- Preview -->
+    <div class="preview-container" id="previewContainer" role="region" aria-label="Image preview">
+        <h3>Preview</h3>
+        <img id="previewImage" class="preview-image" alt="Banknote preview image">
+        <div style="margin-top:1rem;">
+            <button class="btn btn-primary scan-btn" id="scanBtn" aria-label="Scan the banknote image" accesskey="s">
+                🔍 Scan Banknote
+            </button>
+            <button class="btn btn-outline" id="clearBtn" aria-label="Clear selected image" accesskey="x">
+                🗑️ Clear
+            </button>
+        </div>
+    </div>
+
+    <!-- Result -->
+    <div class="scan-result" id="scanResult" style="display:none;" role="region"
+         aria-label="Scan result" aria-live="assertive">
+        <h3>Scan Result</h3>
+        <div class="denomination-display" id="denominationDisplay" aria-label="Detected denomination">₱0</div>
+        <div class="confidence-bar">
+            <div class="confidence-fill" id="confidenceFill"></div>
+        </div>
+        <p class="confidence-text" id="confidenceText" aria-label="Confidence level">Confidence: 0%</p>
+        <button class="btn btn-secondary" id="replayBtn" aria-label="Replay audio announcement" accesskey="r">
+            🔊 Replay Audio
+        </button>
+    </div>
+
+    <!-- History -->
+    <div class="scan-history" id="scanHistory" role="region" aria-label="Recent scan history">
+        <h3>Recent Scans</h3>
+        <div id="scanHistoryList" aria-live="polite">
+            <p>No scans yet. Upload a banknote to get started!</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const cameraBtn = document.getElementById('cameraBtn');
+const cameraContainer = document.getElementById('cameraContainer');
+const cameraPreview = document.getElementById('cameraPreview');
+const closeCameraBtn = document.getElementById('closeCameraBtn');
+const autoCaptureIndicator = document.getElementById('autoCaptureIndicator');
+const waitingIndicator = document.getElementById('waitingIndicator');
+const countdown = document.getElementById('countdown');
+const previewContainer = document.getElementById('previewContainer');
+const previewImage = document.getElementById('previewImage');
+const scanBtn = document.getElementById('scanBtn');
+const clearBtn = document.getElementById('clearBtn');
+const scanResult = document.getElementById('scanResult');
+const denominationDisplay = document.getElementById('denominationDisplay');
+const confidenceFill = document.getElementById('confidenceFill');
+const confidenceText = document.getElementById('confidenceText');
+const replayBtn = document.getElementById('replayBtn');
+const scanHistoryList = document.getElementById('scanHistoryList');
+
+let currentFile = null;
+let currentAudioDataUri = null;
+let currentDenomination = '';
+let cameraStream = null;
+
+// Voice synthesis for accessibility
+const synth = window.speechSynthesis;
+
+function speakText(text) {
+    if (synth.speaking) {
+        synth.cancel();
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.9;
+    utterance.pitch = 1;
+    synth.speak(utterance);
+}
+
+// Voice guidance on page load
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        speakText('Welcome to the Philippine Banknote Scanner. You can upload an image with Alt+U, or open the camera with Alt+C. Press Alt+V at any time for voice guidance. Press Alt+K to toggle the keyboard shortcuts panel.');
+    }, 1000);
+    loadHistory();
+});
+
+// ── KEYBOARD SHORTCUTS ──────────────────────────────────────────────
+document.addEventListener('keydown', (e) => {
+    if (e.altKey) {
+        switch (e.key.toLowerCase()) {
+            case 'u':
+                e.preventDefault();
+                fileInput.click();
+                speakText('Choose a banknote image file to upload.');
+                break;
+            case 'c':
+                e.preventDefault();
+                cameraBtn.click();
+                break;
+            case 's':
+                e.preventDefault();
+                if (scanBtn.classList.contains('show')) {
+                    scanBtn.click();
+                    speakText('Scanning banknote.');
+                } else {
+                    speakText('No image loaded. Please upload or capture an image first.');
+                }
+                break;
+            case 'h':
+                e.preventDefault();
+                document.getElementById('scanHistory').scrollIntoView({ behavior: 'smooth' });
+                speakText('Scrolled to scan history.');
+                break;
+            case 'r':
+                e.preventDefault();
+                if (currentAudioDataUri) {
+                    replayBtn.click();
+                } else {
+                    speakText('No audio to replay. Scan a banknote first.');
+                }
+                break;
+            case 'x':
+                e.preventDefault();
+                if (clearBtn) clearBtn.click();
+                speakText('Image cleared.');
+                break;
+            case 'k':
+                e.preventDefault();
+                const panel = document.getElementById('shortcutsPanel');
+                panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+                speakText(panel.style.display === 'none' ? 'Shortcuts panel hidden.' : 'Shortcuts panel shown.');
+                break;
+            case 'v':
+                e.preventDefault();
+                speakText('Voice guide. Press Alt+U to upload an image. Alt+C to open camera. Alt+S to scan. Alt+H for history. Alt+R to replay audio. Alt+X to clear. Alt+K to toggle shortcuts.');
+                break;
+        }
+    }
+});
+
+// Drag and drop
+uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadZone.classList.add('dragover');
+});
+
+uploadZone.addEventListener('dragleave', () => {
+    uploadZone.classList.remove('dragover');
+});
+
+uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        handleFile(files[0]);
+    }
+});
+
+// File input
+fileInput.addEventListener('change', (e) => {
+    if (e.target.files.length > 0) {
+        handleFile(e.target.files[0]);
+    }
+});
+
+// ── BANKNOTE DETECTION STATE ──────────────────────────────────────────────
+let detectionInterval = null;
+let banknoteDetectedAt = null;
+let countdownInterval = null;
+const DETECTION_HOLD_MS = 5000; // 5-second timer after banknote detected
+
+const detCanvas = document.createElement('canvas');
+const detCtx = detCanvas.getContext('2d', { willReadFrequently: true });
+
+/**
+ * Lightweight banknote presence heuristic.
+ * Samples a grid of pixels; a banknote tends to produce:
+ * - high mean luminance (paper is bright)
+ * - moderate variance (printed content)
+ * - moderate edge density (text/images)
+ * Returns true when the frame looks like it contains a banknote.
+ */
+function frameHasBanknote() {
+    const W = 160, H = 90;
+    detCanvas.width = W;
+    detCanvas.height = H;
+    detCtx.drawImage(cameraPreview, 0, 0, W, H);
+
+    const { data } = detCtx.getImageData(0, 0, W, H);
+    const total = W * H;
+
+    let sumL = 0, sumEdge = 0;
+    const lum = new Float32Array(total);
+
+    for (let i = 0; i < total; i++) {
+        const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+        lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+        sumL += lum[i];
+    }
+    const meanL = sumL / total;
+
+    let variance = 0;
+    for (let i = 0; i < total; i++) variance += (lum[i] - meanL) ** 2;
+    variance /= total;
+
+    for (let y = 0; y < H; y++) {
+        for (let x = 1; x < W - 1; x++) {
+            const diff = Math.abs(lum[y * W + x + 1] - lum[y * W + x - 1]);
+            if (diff > 20) sumEdge++;
+        }
+    }
+    const edgeDensity = sumEdge / total;
+
+    return meanL > 60 && variance > 200 && edgeDensity > 0.04;
+}
+
+// Camera button
+cameraBtn.addEventListener('click', async () => {
+    try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        cameraPreview.srcObject = cameraStream;
+        cameraContainer.classList.add('show');
+        uploadZone.style.display = 'none';
+        autoCaptureIndicator.style.display = 'none';
+        waitingIndicator.style.display = 'inline-block';
+
+        speakText('Camera opened. Place a banknote in front of the camera. The system will detect it and capture after 5 seconds.');
+
+        cameraPreview.addEventListener('playing', startBanknoteDetection, { once: true });
+    } catch (error) {
+        alert('Unable to access camera. Please ensure camera permissions are granted.');
+        speakText('Camera access denied. Please check your permissions.');
+    }
+});
+
+// Close camera
+closeCameraBtn.addEventListener('click', stopCamera);
+
+function stopCamera() {
+    stopBanknoteDetection();
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+    }
+    cameraContainer.classList.remove('show');
+    uploadZone.style.display = 'block';
+    autoCaptureIndicator.style.display = 'none';
+    banknoteDetectedAt = null;
+    speakText('Camera closed.');
+}
+
+function startBanknoteDetection() {
+    banknoteDetectedAt = null;
+    detectionInterval = setInterval(checkFrame, 200);
+}
+
+function stopBanknoteDetection() {
+    if (detectionInterval) { clearInterval(detectionInterval); detectionInterval = null; }
+    if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+}
+
+function checkFrame() {
+    if (!cameraStream || cameraPreview.readyState < 2) return;
+
+    const detected = frameHasBanknote();
+
+    if (detected) {
+        if (!banknoteDetectedAt) {
+            banknoteDetectedAt = Date.now();
+            startCountdownUI();
+        } else if (Date.now() - banknoteDetectedAt >= DETECTION_HOLD_MS) {
+            stopBanknoteDetection();
+            captureImage();
+        }
+    } else {
+        if (banknoteDetectedAt) {
+            banknoteDetectedAt = null;
+            stopCountdownUI();
+            waitingIndicator.style.display = 'inline-block';
+            speakText('Banknote lost. Please hold the banknote steady in front of the camera.');
+        }
+    }
+}
+
+function startCountdownUI() {
+    let count = 5;
+    countdown.textContent = count;
+    waitingIndicator.style.display = 'none';
+    autoCaptureIndicator.style.display = 'inline-block';
+    speakText('Banknote detected. Hold still. Capturing in 5 seconds.');
+
+    countdownInterval = setInterval(() => {
+        count--;
+        countdown.textContent = count;
+        if (count <= 0) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+    }, 1000);
+}
+
+function stopCountdownUI() {
+    if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+    autoCaptureIndicator.style.display = 'none';
+}
+
+function captureImage() {
+    stopCountdownUI();
+    autoCaptureIndicator.style.display = 'none';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cameraPreview.videoWidth;
+    canvas.height = cameraPreview.videoHeight;
+    canvas.getContext('2d').drawImage(cameraPreview, 0, 0);
+
+    canvas.toBlob((blob) => {
+        const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
+        handleFile(file);
+        stopCamera();
+        speakText('Image captured successfully. Press Alt+S or click Scan Banknote to identify.');
+    }, 'image/jpeg', 0.95);
+}
+
+// Keyboard accessibility for upload zone
+uploadZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+    }
+});
+
+// Handle file
+function handleFile(file) {
+    if (!file.type.match(/image\/(jpeg|jpg|png)/)) {
+        alert('Please select a valid image file (JPG, JPEG, or PNG).');
+        speakText('Invalid file type. Please select a JPG, JPEG, or PNG image.');
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        alert('File size exceeds 5MB limit.');
+        speakText('File too large. Maximum size is 5 megabytes.');
+        return;
+    }
+
+    currentFile = file;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        previewImage.src = e.target.result;
+        previewContainer.classList.add('show');
+        scanBtn.classList.add('show');
+        uploadZone.style.display = 'none';
+        speakText('Image loaded. Press Alt+S or click Scan Banknote to identify the denomination.');
+    };
+    reader.readAsDataURL(file);
+}
+
+// Clear
+clearBtn.addEventListener('click', () => {
+    currentFile = null;
+    previewContainer.classList.remove('show');
+    scanBtn.classList.remove('show');
+    scanResult.style.display = 'none';
+    uploadZone.style.display = 'block';
+    fileInput.value = '';
+    speakText('Image cleared. You can upload a new image.');
+});
+
+// Scan
+scanBtn.addEventListener('click', async () => {
+    if (!currentFile) {
+        speakText('No image selected. Please upload or capture an image first.');
+        return;
+    }
+
+    scanBtn.disabled = true;
+    scanBtn.textContent = '⏳ Scanning...';
+    speakText('Scanning banknote. Please wait.');
+
+    const formData = new FormData();
+    formData.append('image', currentFile);
+
+    try {
+        const response = await fetch('{{ url_for("scan") }}', {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+            currentDenomination = data.denomination;
+            currentAudioDataUri = data.audio_data_uri;
+
+            denominationDisplay.textContent = '₱' + data.denomination;
+            const confidencePercent = (data.confidence * 100).toFixed(1);
+            confidenceFill.style.width = confidencePercent + '%';
+            confidenceText.textContent = 'Confidence: ' + confidencePercent + '%';
+            scanResult.style.display = 'block';
+            scanResult.scrollIntoView({ behavior: 'smooth' });
+
+            // Voice announcement of result
+            speakText('Detected denomination: ' + data.denomination + ' pesos, with ' + confidencePercent + ' percent confidence.');
+
+            // Play audio if available
+            if (data.audio_data_uri) {
+                const audio = new Audio(data.audio_data_uri);
+                audio.play().catch(() => {});
+            }
+
+            loadHistory();
+        } else {
+            speakText('Scan failed. ' + (data.error || 'Please try again.'));
+            alert(data.error || 'Scan failed. Please try again.');
+        }
+    } catch (error) {
+        speakText('An error occurred during scanning. Please try again.');
+        alert('Error scanning banknote: ' + error.message);
+    } finally {
+        scanBtn.disabled = false;
+        scanBtn.textContent = '🔍 Scan Banknote';
+    }
+});
+
+// Replay audio
+replayBtn.addEventListener('click', () => {
+    if (currentAudioDataUri) {
+        const audio = new Audio(currentAudioDataUri);
+        audio.play().catch(() => {});
+        speakText('Replaying audio for ' + currentDenomination + ' pesos.');
+    } else if (currentDenomination) {
+        speakText('The detected banknote is ' + currentDenomination + ' pesos.');
+    } else {
+        speakText('No scan result to replay.');
+    }
+});
+
+// Load scan history
+async function loadHistory() {
+    try {
+        const response = await fetch('{{ url_for("user_history") }}');
+        const history = await response.json();
+
+        if (history.length === 0) {
+            scanHistoryList.innerHTML = '<p>No scans yet. Upload a banknote to get started!</p>';
+            return;
+        }
+
+        let html = '<div class="history-list">';
+        history.forEach(scan => {
+            const date = new Date(scan.scanned_at).toLocaleString();
+            const confidence = (scan.confidence * 100).toFixed(1);
+            html += `
+                <div class="history-item" tabindex="0" role="listitem"
+                     aria-label="Scan: ${scan.predicted_denom} pesos, ${confidence}% confidence, on ${date}">
+                    <div class="history-denom">₱${scan.predicted_denom}</div>
+                    <div class="history-confidence">${confidence}%</div>
+                    <div class="history-date">${date}</div>
+                </div>
+            `;
+        });
+        html += '</div>';
+        scanHistoryList.innerHTML = html;
+    } catch (error) {
+        console.error('Error loading history:', error);
+    }
+}
+</script>
+{% endblock %}

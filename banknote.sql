@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
     username VARCHAR(80) NOT NULL UNIQUE,
     email_enc TEXT NOT NULL,
     password_hash VARCHAR(128) NOT NULL,
-    full_name_enc TEXT,
+    first_name_enc TEXT,
+    last_name_enc TEXT,
     role VARCHAR(20) NOT NULL DEFAULT 'user',
     is_verified TINYINT(1) NOT NULL DEFAULT 0,
     otp_code VARCHAR(6),
@@ -49,7 +50,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Seed Data: Default Superadmin Account
--- SHA-512 hash generated with: hashlib.sha512(("admin" + "Admin@12345").encode()).hexdigest()
--- Hash value: 8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918
--- Note: email_enc and full_name_enc should be encrypted using AES-256-CBC at runtime
--- This INSERT will be handled by app.py's db_init() function with proper encryption
+-- SHA-512 hash generated with: hashlib.sha512(("admin" + "admin123").encode()).hexdigest()
+-- Note: email_enc, first_name_enc, last_name_enc are encrypted using AES-256-CBC at runtime
+-- This INSERT is handled by app.py's create_default_superadmin() with proper encryption
+-- Default credentials: username=admin, password=admin123
